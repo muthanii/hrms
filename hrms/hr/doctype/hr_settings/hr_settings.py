@@ -4,8 +4,9 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
-from frappe.utils import format_date
+from frappe.utils import format_date, get_time
 
 # Wether to proceed with frequency change
 PROCEED_WITH_FREQUENCY_CHANGE = False
@@ -58,12 +59,27 @@ class HRSettings(Document):
 
 	def validate(self):
 		self.set_naming_series()
+		self.validate_reminder_time()
 
 		# Based on proceed flag
 		global PROCEED_WITH_FREQUENCY_CHANGE
 		if not PROCEED_WITH_FREQUENCY_CHANGE:
 			self.validate_frequency_change()
 		PROCEED_WITH_FREQUENCY_CHANGE = False
+
+	def validate_reminder_time(self):
+		# reminders are sent by an hourly job that runs on the hour, so only whole hours can be met
+		if not self.reminder_time:
+			return
+
+		reminder_time = get_time(self.reminder_time)
+		if reminder_time.minute or reminder_time.second:
+			frappe.throw(
+				_(
+					"Reminder Time must be a whole hour, such as {0}, because reminders are sent hourly."
+				).format(f"{reminder_time.hour:02d}:00"),
+				title=_("Invalid Reminder Time"),
+			)
 
 	def set_naming_series(self):
 		from erpnext.utilities.naming import set_by_naming_series
